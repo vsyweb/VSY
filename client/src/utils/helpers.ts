@@ -2,9 +2,27 @@
  * Formats an hour number (0-23) into a readable time label.
  */
 export const formatHour = (hour: number): string => {
+  hour %= 24;
   const period = hour >= 12 ? 'PM' : 'AM';
   const display = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
   return `${display}:00 ${period}`;
+};
+
+export const normalizeBookingGroup = <T extends { date: string; startHour: number; startHours: number[]; endHour: number; subBookings: { date: string; startHour: number; bookingDate?: string }[] }>(group: T): T => {
+  group.subBookings.sort((a, b) => a.date.localeCompare(b.date) || a.startHour - b.startHour);
+  const first = group.subBookings[0];
+  const last = group.subBookings[group.subBookings.length - 1];
+  group.date = first.bookingDate || first.date;
+  group.startHour = first.startHour;
+  group.startHours = group.subBookings.map((slot) => slot.startHour);
+  group.endHour = last.startHour + 1;
+  return group;
+};
+
+export const isPastBooking = (booking: { date: string; startHour: number; subBookings?: { date: string; startHour: number }[] }): boolean => {
+  const slots = booking.subBookings;
+  const last = slots?.length ? slots.reduce((a, b) => a.date > b.date || (a.date === b.date && a.startHour > b.startHour) ? a : b) : booking;
+  return new Date(`${last.date}T${String(last.startHour).padStart(2, '0')}:00:00`).getTime() + 3600000 <= Date.now();
 };
 
 /**

@@ -20,6 +20,7 @@ const bookingSchema = new Schema<BookingDocument>(
       required: true,
       match: [/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format'],
     },
+    bookingDate: { type: String },
     startHour: {
       type: Number,
       required: true,

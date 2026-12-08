@@ -4,7 +4,7 @@ import MobileBottomNav from '../components/MobileBottomNav';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Modal from '../components/Modal';
 import { getUserBookings, cancelBooking } from '../services/api';
-import { formatDate, formatHour, formatCurrency, getRelativeTime } from '../utils/helpers';
+import { formatDate, formatHour, formatCurrency, getRelativeTime, normalizeBookingGroup, isPastBooking } from '../utils/helpers';
 import type { Booking } from '../types';
 import toast from 'react-hot-toast';
 import { MdCancel, MdCheckCircle, MdAccessTime, MdError, MdSportsCricket } from 'react-icons/md';
@@ -45,7 +45,7 @@ const MyBookingsPage: React.FC = () => {
             groups[key].subBookings.push(booking);
           }
         });
-        const grouped = Object.values(groups).sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        const grouped = Object.values(groups).map((group: any) => normalizeBookingGroup(group)).sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setBookings(grouped);
       }
     } catch {
@@ -91,12 +91,7 @@ const MyBookingsPage: React.FC = () => {
 
   const isCompleted = (booking: Booking) => {
     if (booking.status !== 'confirmed') return false;
-    const bookingDate = new Date(booking.date + 'T00:00:00');
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (bookingDate < today) return true;
-    if (bookingDate.getTime() === today.getTime() && booking.startHour < new Date().getHours()) return true;
-    return false;
+    return isPastBooking(booking);
   };
 
   const getDisplayStatus = (booking: Booking) => {

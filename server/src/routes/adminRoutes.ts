@@ -39,7 +39,7 @@ router.get('/bookings', adminOrWorkerMiddleware, getAllBookings);
 router.put('/bookings/cancel/:bookingId', adminOrWorkerMiddleware, adminCancelBooking);
 router.put('/bookings/collect-payment/:bookingId', adminOrWorkerMiddleware, adminCollectPayment);
 router.post('/slots/block', adminOrWorkerMiddleware, blockSlot);
-router.post('/slots/unblock', adminOrWorkerMiddleware, unblockSlot);
+router.post('/slots/unblock', adminMiddleware, unblockSlot);
 router.get('/slots/blocked', adminOrWorkerMiddleware, getBlockedSlots);
 
 export default router;

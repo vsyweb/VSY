@@ -21,10 +21,23 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+export const isTokenExpired = (token: string): boolean => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+};
+
 // Request interceptor to attach token
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('vsy_token');
   if (token) {
+    if (isTokenExpired(token)) {
+      window.dispatchEvent(new Event('vsy-auth-expired'));
+      return Promise.reject(new Error('Session expired'));
+    }
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -34,11 +47,8 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('vsy_token');
-      localStorage.removeItem('vsy_user');
-      localStorage.removeItem('vsy_role');
-      // Don't redirect, let the component handle it
+    if (error.response?.status === 401 && localStorage.getItem('vsy_token')) {
+      window.dispatchEvent(new Event('vsy-auth-expired'));
     }
     return Promise.reject(error);
   }
@@ -94,11 +104,10 @@ export const getPublicPricing = async () => {
 };
 
 // ===== BOOKINGS =====
-export const createBooking = async (turfId: TurfId, date: string, startHours: number[], paymentType: 'full' | 'advance' = 'full', ballType: string = 'light_tennis', couponCode?: string) => {
+export const createBooking = async (turfId: TurfId, slots: { date: string; hour: number }[], paymentType: 'full' | 'advance' = 'full', ballType: string = 'light_tennis', couponCode?: string) => {
   const res = await api.post<ApiResponse<CreateOrderResponse>>('/bookings/create', { 
     turfId, 
-    date, 
-    startHours,
+    slots,
     paymentType,
     ballType,
     couponCode,

@@ -20,7 +20,7 @@ import {
   updateCoupon,
   deleteCoupon,
 } from '../services/api';
-import { formatDate, formatHour, formatCurrency, getDateRange, getTodayStr, getRelativeTime, isPastSlot } from '../utils/helpers';
+import { formatDate, formatHour, formatCurrency, getDateRange, getTodayStr, getRelativeTime, isPastBooking, normalizeBookingGroup } from '../utils/helpers';
 import type { DashboardStats, Booking, PricingRule, BlockedSlotInfo, TurfId, SlotInfo, Coupon } from '../types';
 import toast from 'react-hot-toast';
 import {
@@ -211,7 +211,7 @@ const AdminDashboard: React.FC = () => {
             groups[key].subBookings.push(booking);
           }
         });
-        let grouped = Object.values(groups).sort((a: any, b: any) => {
+        let grouped = Object.values(groups).map((group: any) => normalizeBookingGroup(group)).sort((a: any, b: any) => {
           // Sort by Date first
           if (a.date !== b.date) return a.date.localeCompare(b.date);
           // Then by Start Hour (Ascending: 12am -> 11pm)
@@ -227,7 +227,7 @@ const AdminDashboard: React.FC = () => {
         if (filterCompleted) {
           grouped = grouped.filter((b: any) =>
             b.status !== 'completed' &&
-            !(b.status === 'confirmed' && isPastSlot(b.date, b.endHour ?? b.startHour))
+            !(b.status === 'confirmed' && isPastBooking(b))
           );
         }
 
@@ -995,13 +995,13 @@ const AdminDashboard: React.FC = () => {
                               </div>
                             )}
                           </div>
-                          <span className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${b.status === 'confirmed' && isPastSlot(b.date, b.startHour) ? 'bg-primary-500/15 text-primary-400 border-primary-500/20'
+                          <span className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${b.status === 'confirmed' && isPastBooking(b) ? 'bg-primary-500/15 text-primary-400 border-primary-500/20'
                             : b.status === 'confirmed' ? 'bg-green-500/15 text-green-400 border-green-500/20'
                               : b.status === 'blocked' ? 'bg-red-500/15 text-red-300 border-red-500/20'
                                 : b.status === 'cancelled' ? 'bg-red-500/15 text-red-400 border-red-500/20'
                                   : b.status === 'pending' ? 'bg-amber-500/15 text-amber-400 border-amber-500/20'
                                     : 'bg-surface-500/15 text-surface-400 border-surface-500/20'
-                            }`}>{b.status === 'confirmed' && isPastSlot(b.date, b.startHour) ? 'COMPLETED' : b.status}</span>
+                            }`}>{b.status === 'confirmed' && isPastBooking(b) ? 'COMPLETED' : b.status}</span>
                         </div>
                         <div className="flex items-center justify-between text-xs">
                           <div className="flex flex-wrap items-center gap-2 mt-1">
@@ -1112,13 +1112,13 @@ const AdminDashboard: React.FC = () => {
                               </div>
                             </td>
                             <td className="py-3 px-4">
-                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${b.status === 'confirmed' && isPastSlot(b.date, b.startHour) ? 'bg-primary-500/15 text-primary-400 border-primary-500/20'
+                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${b.status === 'confirmed' && isPastBooking(b) ? 'bg-primary-500/15 text-primary-400 border-primary-500/20'
                                 : b.status === 'confirmed' ? 'bg-green-500/15 text-green-400 border-green-500/20'
                                   : b.status === 'blocked' ? 'bg-red-500/15 text-red-300 border-red-500/20'
                                     : b.status === 'cancelled' ? 'bg-red-500/15 text-red-400 border-red-500/20'
                                       : b.status === 'pending' ? 'bg-amber-500/15 text-amber-400 border-amber-500/20'
                                         : 'bg-surface-500/15 text-surface-400 border-surface-500/20'
-                                }`}>{b.status === 'confirmed' && isPastSlot(b.date, b.startHour) ? 'COMPLETED' : b.status}</span>
+                                }`}>{b.status === 'confirmed' && isPastBooking(b) ? 'COMPLETED' : b.status}</span>
                             </td>
                             <td className="py-3 px-4">
                               <div className="flex gap-2">

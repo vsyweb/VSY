@@ -29,6 +29,7 @@ export interface Booking {
   userId: string | { _id: string; phone: string; name: string };
   turfId: TurfId;
   date: string;
+  bookingDate?: string;
   startHour: number;
   startHours?: number[]; // Added for consolidated bookings
   endHour?: number;      // Added for consolidated bookings

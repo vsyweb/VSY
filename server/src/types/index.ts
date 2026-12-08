@@ -29,6 +29,7 @@ export interface IBooking {
   userId: mongoose.Types.ObjectId;
   turfId: TurfId;
   date: string; // YYYY-MM-DD
+  bookingDate?: string; // Date the combined booking starts
   startHour: number; // 0-23
   totalAmount: number;
   paidAmount: number;

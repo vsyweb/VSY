@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { User, AdminUser } from '../types';
-import { getProfile } from '../services/api';
+import { getProfile, isTokenExpired } from '../services/api';
 
 interface AuthState {
   user: User | null;
@@ -58,14 +58,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const userStr = localStorage.getItem('vsy_user');
     const adminStr = localStorage.getItem('vsy_admin');
 
-    if (token && role) {
+    if (token && role && !isTokenExpired(token)) {
       const user = userStr ? JSON.parse(userStr) as User : null;
       const admin = adminStr ? JSON.parse(adminStr) as AdminUser : null;
       setState({ token, role, user, admin, isLoading: false });
     } else {
+      if (token) logout();
       setState((prev) => ({ ...prev, isLoading: false }));
     }
-  }, []);
+  }, [logout]);
+
+  useEffect(() => {
+    const checkSession = () => {
+      const token = localStorage.getItem('vsy_token');
+      if (token && isTokenExpired(token)) logout();
+    };
+    window.addEventListener('vsy-auth-expired', logout);
+    window.addEventListener('focus', checkSession);
+    document.addEventListener('visibilitychange', checkSession);
+    return () => {
+      window.removeEventListener('vsy-auth-expired', logout);
+      window.removeEventListener('focus', checkSession);
+      document.removeEventListener('visibilitychange', checkSession);
+    };
+  }, [logout]);
 
   const loginUser = (token: string, user: User) => {
     localStorage.setItem('vsy_token', token);

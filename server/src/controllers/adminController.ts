@@ -52,7 +52,12 @@ export const getAllBookings = async (req: Request, res: Response): Promise<void>
     );
 
     const filter: any = {};
-    if (date && typeof date === 'string') filter.date = date;
+    if (date && typeof date === 'string') {
+      filter.$or = [
+        { bookingDate: date },
+        { bookingDate: { $exists: false }, date },
+      ];
+    }
     if (turfId && typeof turfId === 'string') filter.turfId = turfId;
     if (status && typeof status === 'string') filter.status = status;
     if (createdByMe === 'true' && req.userId) {
@@ -252,6 +257,10 @@ export const adminCollectPayment = async (req: Request, res: Response): Promise<
 export const blockSlot = async (req: Request, res: Response): Promise<void> => {
   try {
     const { turfId, date, reason, phoneNumber, customerName, ballType = 'none', customPaidAmount } = req.body;
+    if (req.userRole === 'worker' && !phoneNumber) {
+      res.status(403).json({ success: false, message: 'Workers can only create walk-in bookings' });
+      return;
+    }
     let { startHour, startHours } = req.body;
     const adminId = req.userId;
 

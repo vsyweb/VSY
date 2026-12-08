@@ -21,7 +21,7 @@ const BookSlotsPage: React.FC = () => {
   const [slotsB, setSlotsB] = useState<SlotInfo[]>([]);
   const [loadingA, setLoadingA] = useState(true);
   const [loadingB, setLoadingB] = useState(true);
-  const [selectedSlots, setSelectedSlots] = useState<SlotInfo[]>([]);
+  const [selectedSlots, setSelectedSlots] = useState<(SlotInfo & { date: string })[]>([]);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
 
   const dates = getDateRange(30); // Show 30 days
@@ -33,6 +33,10 @@ const BookSlotsPage: React.FC = () => {
       setSelectedTurf(turfParam as TurfId);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    setSelectedSlots([]);
+  }, [selectedTurf]);
 
   const fetchSlots = useCallback(async (date: string) => {
     setLoadingA(true);
@@ -53,16 +57,15 @@ const BookSlotsPage: React.FC = () => {
 
   useEffect(() => {
     fetchSlots(selectedDate);
-    setSelectedSlots([]); // Clear selection when date changes
   }, [selectedDate, fetchSlots]);
 
   const handleSlotToggle = (slot: SlotInfo) => {
     setSelectedSlots(prev => {
-      const isSelected = prev.some(s => s.hour === slot.hour);
+      const isSelected = prev.some(s => s.date === selectedDate && s.hour === slot.hour);
       if (isSelected) {
-        return prev.filter(s => s.hour !== slot.hour);
+        return prev.filter(s => s.date !== selectedDate || s.hour !== slot.hour);
       } else {
-        return [...prev, slot].sort((a, b) => a.hour - b.hour);
+        return [...prev, { ...slot, date: selectedDate }].sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour);
       }
     });
   };
@@ -154,7 +157,7 @@ const BookSlotsPage: React.FC = () => {
               <SlotGrid
                 slots={filteredSlotsA}
                 turfId="A"
-                selectedSlotHours={selectedSlots.map(s => s.hour)}
+                selectedSlotHours={selectedSlots.filter(s => s.date === selectedDate).map(s => s.hour)}
                 onSlotToggle={handleSlotToggle}
                 isLoading={loadingA}
               />
@@ -162,7 +165,7 @@ const BookSlotsPage: React.FC = () => {
               <SlotGrid
                 slots={filteredSlotsB}
                 turfId="B"
-                selectedSlotHours={selectedSlots.map(s => s.hour)}
+                selectedSlotHours={selectedSlots.filter(s => s.date === selectedDate).map(s => s.hour)}
                 onSlotToggle={handleSlotToggle}
                 isLoading={loadingB}
               />
@@ -192,7 +195,14 @@ const BookSlotsPage: React.FC = () => {
                 Clear
               </button>
               <button
-                onClick={() => setBookingModalOpen(true)}
+                onClick={() => {
+                  const hours = selectedSlots.map(s => Date.parse(`${s.date}T00:00:00Z`) / 3600000 + s.hour);
+                  if (hours.some((hour, index) => index > 0 && hour !== hours[index - 1] + 1)) {
+                    toast.error('Select consecutive slots for one booking, including across midnight.');
+                    return;
+                  }
+                  setBookingModalOpen(true);
+                }}
                 className="btn-primary py-2 sm:py-3 px-4 sm:px-8 text-sm sm:text-base shadow-xl shadow-primary-500/20 whitespace-nowrap"
               >
                 Book
@@ -208,7 +218,7 @@ const BookSlotsPage: React.FC = () => {
         onClose={() => setBookingModalOpen(false)}
         selectedSlots={selectedSlots}
         turfId={selectedTurf}
-        date={selectedDate}
+        date={selectedSlots[0]?.date || selectedDate}
         onBookingComplete={handleBookingComplete}
       />
 

@@ -7,11 +7,10 @@ import {
   getAdminBookings,
   adminCollectPayment,
   blockSlotAdmin,
-  unblockSlotAdmin,
   getBlockedSlots,
   getSlots,
 } from '../services/api';
-import { formatDate, formatHour, getDateRange, getTodayStr, isPastSlot } from '../utils/helpers';
+import { formatDate, formatHour, getDateRange, getTodayStr, isPastBooking, normalizeBookingGroup } from '../utils/helpers';
 import type { Booking, BlockedSlotInfo, TurfId, SlotInfo } from '../types';
 import toast from 'react-hot-toast';
 import {
@@ -56,7 +55,6 @@ const WorkerDashboard: React.FC = () => {
   const [walkinPaymentType, setWalkinPaymentType] = useState<'full' | 'advance'>('full');
   const [blockingInProgress, setBlockingInProgress] = useState(false);
   const [customAdvanceAmount, setCustomAdvanceAmount] = useState<string>('');
-  const [walkinMode, setWalkinMode] = useState<'block' | 'walkin'>('block');
   const [workerMonthStats, setWorkerMonthStats] = useState<{ count: number; totalAmount: number; totalPaid: number } | null>(null);
 
 
@@ -118,7 +116,7 @@ const WorkerDashboard: React.FC = () => {
             groups[key].subBookings.push(booking);
           }
         });
-        let grouped = Object.values(groups).sort((a: any, b: any) => {
+        let grouped = Object.values(groups).map((group: any) => normalizeBookingGroup(group)).sort((a: any, b: any) => {
           if (a.date !== b.date) return a.date.localeCompare(b.date);
           const hourA = a.startHours[0];
           const hourB = b.startHours[0];
@@ -129,7 +127,7 @@ const WorkerDashboard: React.FC = () => {
         if (filterCompleted) {
           grouped = grouped.filter((b: any) =>
             b.status !== 'completed' &&
-            !(b.status === 'confirmed' && isPastSlot(b.date, b.endHour ?? b.startHour))
+            !(b.status === 'confirmed' && isPastBooking(b))
           );
         }
 
@@ -207,7 +205,7 @@ const WorkerDashboard: React.FC = () => {
       const slotsTotal = selectedAdminSlots.reduce((a, h) => a + (slots.find((s) => s.hour === h)?.price ?? 0), 0);
       const grandTotal = slotsTotal + (BALL_PRICES[walkinBallType] || 0);
       const defaultAdvance = Math.round(grandTotal * 0.3);
-      const customPaid = walkinMode === 'walkin' && walkinPaymentType === 'advance'
+      const customPaid = walkinPaymentType === 'advance'
         ? (customAdvanceAmount !== '' ? Number(customAdvanceAmount) : defaultAdvance)
         : undefined;
 
@@ -215,20 +213,16 @@ const WorkerDashboard: React.FC = () => {
         selectedTurf,
         selectedDate,
         selectedAdminSlots,
-        walkinName ? `Walk-in: ${walkinName}` : 'Desk Block',
-        walkinMode === 'walkin' ? walkinPhone : undefined,
-        walkinMode === 'walkin' ? walkinName : undefined,
-        walkinMode === 'walkin' ? walkinBallType : 'none',
-        walkinMode === 'walkin' ? walkinPaymentType : undefined,
+        `Walk-in: ${walkinName}`,
+        walkinPhone,
+        walkinName,
+        walkinBallType,
+        walkinPaymentType,
         customPaid
       );
 
       if (res.success) {
-        if (walkinMode === 'walkin') {
-          toast.success(`Walk-in booking confirmed for ${walkinName || walkinPhone}!`);
-        } else {
-          toast.success('Slot blocked successfully');
-        }
+        toast.success(`Walk-in booking confirmed for ${walkinName || walkinPhone}!`);
         setShowBlockModal(false);
         fetchSlots();
         fetchBookings();
@@ -241,20 +235,6 @@ const WorkerDashboard: React.FC = () => {
       toast.error(err?.response?.data?.message || 'Failed to process slot block');
     } finally {
       setBlockingInProgress(false);
-    }
-  };
-
-  const handleUnblockSlot = async (hour: number, date?: string, turf?: TurfId) => {
-    try {
-      const res = await unblockSlotAdmin(turf || selectedTurf, date || selectedDate, hour);
-      if (res.success) {
-        toast.success('Slot unblocked successfully');
-        fetchSlots();
-        if (activeTab === 'bookings') fetchBookings();
-        fetchMarqueeData();
-      }
-    } catch {
-      toast.error('Failed to unblock slot');
     }
   };
 
@@ -578,7 +558,7 @@ const WorkerDashboard: React.FC = () => {
                           </div>
                           <span
                             className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${
-                              b.status === 'confirmed' && isPastSlot(b.date, b.startHour)
+                              b.status === 'confirmed' && isPastBooking(b)
                                 ? 'bg-primary-500/15 text-primary-400 border-primary-500/20'
                                 : b.status === 'confirmed'
                                 ? 'bg-green-500/15 text-green-400 border-green-500/20'
@@ -591,7 +571,7 @@ const WorkerDashboard: React.FC = () => {
                                 : 'bg-surface-500/15 text-surface-400 border-surface-500/20'
                             }`}
                           >
-                            {b.status === 'confirmed' && isPastSlot(b.date, b.startHour) ? 'COMPLETED' : b.status}
+                            {b.status === 'confirmed' && isPastBooking(b) ? 'COMPLETED' : b.status}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-xs">
@@ -649,14 +629,6 @@ const WorkerDashboard: React.FC = () => {
                                 className="text-[10px] text-green-400 bg-green-500/10 border border-green-500/20 px-3 py-1.5 rounded-lg font-black uppercase tracking-tighter hover:bg-green-400/20 transition-all"
                               >
                                 Collect Cash
-                              </button>
-                            )}
-                            {isBlocked && (
-                              <button
-                                onClick={() => handleUnblockSlot(b.startHour, b.date, b.turfId)}
-                                className="text-[10px] text-primary-400 bg-primary-400/10 border border-primary-400/20 px-3 py-1.5 rounded-lg font-black uppercase tracking-tighter hover:bg-primary-400/20 transition-all"
-                              >
-                                Unblock
                               </button>
                             )}
                           </div>
@@ -762,7 +734,7 @@ const WorkerDashboard: React.FC = () => {
                             <td className="py-3 px-4">
                               <span
                                 className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-                                  b.status === 'confirmed' && isPastSlot(b.date, b.startHour)
+                                  b.status === 'confirmed' && isPastBooking(b)
                                     ? 'bg-primary-500/15 text-primary-400 border-primary-500/20'
                                     : b.status === 'confirmed'
                                     ? 'bg-green-500/15 text-green-400 border-green-500/20'
@@ -775,7 +747,7 @@ const WorkerDashboard: React.FC = () => {
                                     : 'bg-surface-500/15 text-surface-400 border-surface-500/20'
                                 }`}
                               >
-                                {b.status === 'confirmed' && isPastSlot(b.date, b.startHour) ? 'COMPLETED' : b.status}
+                                {b.status === 'confirmed' && isPastBooking(b) ? 'COMPLETED' : b.status}
                               </span>
                             </td>
                             <td className="py-3 px-4">
@@ -786,14 +758,6 @@ const WorkerDashboard: React.FC = () => {
                                     className="text-[10px] text-green-400 bg-green-500/10 border border-green-500/20 px-3 py-1 rounded-lg font-black uppercase hover:bg-green-500/20 transition-colors"
                                   >
                                     Collect Cash
-                                  </button>
-                                )}
-                                {isBlocked && (
-                                  <button
-                                    onClick={() => handleUnblockSlot(b.startHour, b.date, b.turfId)}
-                                    className="text-[10px] text-primary-400 bg-primary-500/10 border border-primary-500/20 px-3 py-1 rounded-lg font-black uppercase hover:bg-primary-500/20 transition-colors"
-                                  >
-                                    Unblock
                                   </button>
                                 )}
                               </div>
@@ -911,17 +875,6 @@ const WorkerDashboard: React.FC = () => {
                           ₹{slot.price}
                         </span>
                       )}
-                      {slot.status === 'blocked' && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleUnblockSlot(slot.hour);
-                          }}
-                          className="text-[9px] sm:text-[10px] bg-green-500/20 text-green-400 px-2 py-0.5 sm:py-1 rounded hover:bg-green-500/30 transition z-10 relative mt-1"
-                        >
-                          Unblock
-                        </button>
-                      )}
                       {slot.status === 'available' && !selectedAdminSlots.includes(slot.hour) && (
                         <span className="text-[9px] sm:text-[10px] bg-white/5 text-surface-400 px-2 py-0.5 sm:py-1 rounded transition mt-1">
                           Select
@@ -953,12 +906,6 @@ const WorkerDashboard: React.FC = () => {
                           <span className="text-[10px] sm:text-xs text-surface-400 ml-2 truncate">{bs.reason}</span>
                         )}
                       </div>
-                      <button
-                        onClick={() => handleUnblockSlot(bs.startHour, bs.date, bs.turfId)}
-                        className="text-[10px] sm:text-xs text-green-400 bg-green-500/15 px-2 py-1 rounded flex-shrink-0 ml-2 hover:bg-green-500/25 transition-colors"
-                      >
-                        Unblock
-                      </button>
                     </div>
                   ))}
                 </div>
@@ -998,12 +945,11 @@ const WorkerDashboard: React.FC = () => {
                       setWalkinPaymentType('full');
                       setWalkinBallType('none');
                       setCustomAdvanceAmount('');
-                      setWalkinMode('block');
                       setShowBlockModal(true);
                     }}
                     className="btn-primary py-2 px-6 shadow-xl text-sm whitespace-nowrap"
                   >
-                    Block / Walk-in
+                    Walk-in Booking
                   </button>
                 </div>
               </div>
@@ -1011,68 +957,16 @@ const WorkerDashboard: React.FC = () => {
           );
         })()}
 
-        {/* Block / Walk-in Modal */}
+        {/* Walk-in booking modal */}
         <Modal
           isOpen={showBlockModal}
           onClose={() => setShowBlockModal(false)}
-          title={`Block ${selectedAdminSlots.length} Slots (Arena ${selectedTurf === 'A' ? '1' : '2'} - ${formatDate(
+          title={`Book ${selectedAdminSlots.length} Slots (Arena ${selectedTurf === 'A' ? '1' : '2'} - ${formatDate(
             selectedDate
           )})`}
         >
           <div className="space-y-4">
-            <div className="p-3 bg-white/5 border border-white/10 rounded-xl space-y-1.5 text-xs text-surface-450">
-              <p className="font-bold text-white uppercase text-[10px] tracking-wider">Select Mode:</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWalkinMode('block');
-                    setWalkinPhone('');
-                    setWalkinName('');
-                  }}
-                  className={`py-2 px-3 rounded-lg border text-center font-bold transition-all ${
-                    walkinMode === 'block'
-                      ? 'bg-amber-500/20 border-amber-500/40 text-amber-400'
-                      : 'bg-white/5 border-white/5 text-surface-400 hover:bg-white/10'
-                  }`}
-                >
-                  🛠 Maintenance Block
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWalkinMode('walkin');
-                    setWalkinPhone('');
-                    setWalkinName('');
-                  }}
-                  className={`py-2 px-3 rounded-lg border text-center font-bold transition-all ${
-                    walkinMode === 'walkin'
-                      ? 'bg-primary-500/20 border-primary-500/40 text-primary-400'
-                      : 'bg-white/5 border-white/5 text-surface-400 hover:bg-white/10'
-                  }`}
-                >
-                  🏏 Walk-in Booking
-                </button>
-              </div>
-            </div>
-
-            {walkinMode === 'block' ? (
-              /* Maintenance Block Input */
-              <div>
-                <label className="block text-xs font-bold uppercase text-surface-500 mb-1.5">
-                  Block Reason / Details (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={walkinName}
-                  onChange={(e) => setWalkinName(e.target.value)}
-                  placeholder="e.g. Maintenance, Corporate booking, etc."
-                  className="input-field"
-                />
-              </div>
-            ) : (
-              /* Walk-in Booking Inputs */
-              <div className="space-y-3">
+            <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-surface-500 mb-1.5">Customer Phone</label>
                   <input
@@ -1150,8 +1044,7 @@ const WorkerDashboard: React.FC = () => {
                     </div>
                   );
                 })()}
-              </div>
-            )}
+            </div>
 
             <div className="flex gap-3 pt-2">
               <button
@@ -1166,9 +1059,9 @@ const WorkerDashboard: React.FC = () => {
                 type="button"
                 onClick={handleConfirmBlock}
                 className="btn-primary flex-1"
-                disabled={blockingInProgress || (walkinMode === 'walkin' && (!walkinName || walkinPhone.length !== 10))}
+                disabled={blockingInProgress || !walkinName || walkinPhone.length !== 10}
               >
-                {blockingInProgress ? 'Processing...' : walkinMode === 'block' ? 'Confirm Block' : 'Confirm Booking'}
+                {blockingInProgress ? 'Processing...' : 'Confirm Booking'}
               </button>
             </div>
           </div>

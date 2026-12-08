@@ -20,7 +20,7 @@ import mongoose from 'mongoose';
  */
 export const createBooking = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { turfId, date, startHours, paymentType = 'full', ballType = 'none', couponCode } = req.body;
+    const { turfId, date, startHours, slots, paymentType = 'full', ballType = 'none', couponCode } = req.body;
     const userId = req.userId;
 
     if (!userId) {
@@ -33,17 +33,21 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    if (!date || !isValidDate(date) || !isFutureOrToday(date)) {
-      res.status(400).json({ success: false, message: 'Invalid or past date' });
+    const requestedSlots: { date: string; hour: number }[] = Array.isArray(slots)
+      ? slots
+      : (Array.isArray(startHours) ? startHours : [req.body.startHour]).map((hour: number) => ({ date, hour }));
+    if (!requestedSlots.length || requestedSlots.some((slot) => !slot ||
+      !isValidDate(slot.date) || !isFutureOrToday(slot.date) || !isValidHour(slot.hour))) {
+      res.status(400).json({ success: false, message: 'Invalid or past slots selected' });
       return;
     }
-
-    const hours = Array.isArray(startHours) ? startHours : [req.body.startHour];
-
-    if (hours.length === 0 || hours.some((h: any) => !isValidHour(h))) {
-      res.status(400).json({ success: false, message: 'Invalid hours selected' });
+    requestedSlots.sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour);
+    const absoluteHour = (slot: { date: string; hour: number }) => Date.parse(`${slot.date}T00:00:00Z`) / 3600000 + slot.hour;
+    if (requestedSlots.some((slot, index) => index > 0 && absoluteHour(slot) !== absoluteHour(requestedSlots[index - 1]) + 1)) {
+      res.status(400).json({ success: false, message: 'Select consecutive slots for one booking' });
       return;
     }
+    const bookingDate = requestedSlots[0].date;
 
     const BALL_PRICES: Record<string, number> = {
       light_tennis: 0,
@@ -57,10 +61,10 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
     const bookingsData = [];
 
     // Verify locks and availability for all slots
-    for (const hour of hours) {
+    for (const { date: slotDate, hour } of requestedSlots) {
       const lock = await SlotLock.findOne({
         turfId,
-        date,
+        date: slotDate,
         startHour: hour,
         userId: new mongoose.Types.ObjectId(userId),
         expiresAt: { $gt: new Date() },
@@ -74,15 +78,15 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
         return;
       }
 
-      const available = await isSlotAvailable(turfId as TurfId, date, hour);
+      const available = await isSlotAvailable(turfId as TurfId, slotDate, hour);
       if (!available) {
         res.status(409).json({ success: false, message: `Slot ${hour}:00 is no longer available` });
         return;
       }
 
-      const price = await getSlotPrice(date, hour, turfId as string);
+      const price = await getSlotPrice(slotDate, hour, turfId as string);
       totalBookingAmount += price;
-      bookingsData.push({ hour, price });
+      bookingsData.push({ date: slotDate, hour, price });
     }
 
     // --- Coupon Validation ---
@@ -136,7 +140,8 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
         return await Booking.create({
           userId: new mongoose.Types.ObjectId(userId),
           turfId,
-          date,
+          date: data.date,
+          bookingDate,
           startHour: data.hour,
           totalAmount: effectiveSlotPrice,
           paidAmount: individualPaidAmount,
@@ -169,8 +174,9 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
         currency: order.currency,
         razorpayKeyId: config.razorpay.keyId,
         turfId,
-        date,
-        startHours: hours,
+        date: bookingDate,
+        startHours: requestedSlots.map((slot) => slot.hour),
+        slots: requestedSlots,
         paymentType,
         totalBookingAmount,
         discountAmount,

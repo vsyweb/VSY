@@ -11,7 +11,7 @@ import { MdSportsCricket, MdAccessTime, MdPayment, MdCheckCircle, MdLocalOffer, 
 interface BookingModalProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedSlots: SlotInfo[];
+  selectedSlots: (SlotInfo & { date: string })[];
   turfId: TurfId;
   date: string;
   onBookingComplete: () => void;
@@ -125,9 +125,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
       
       // Lock each selected slot
       for (const slot of selectedSlots) {
-        const lockRes = await lockSlot(turfId, date, slot.hour);
+        const lockRes = await lockSlot(turfId, slot.date, slot.hour);
         if (!lockRes.success) {
           toast.error(`Could not lock slot ${slot.timeLabel}: ${lockRes.message}`);
+          for (const lockedSlot of selectedSlots) {
+            await unlockSlot(turfId, lockedSlot.date, lockedSlot.hour).catch(() => {});
+          }
           resetAndClose();
           return;
         }
@@ -146,14 +149,13 @@ const BookingModal: React.FC<BookingModalProps> = ({
       }, 1000);
 
       // Create booking order for ALL selected hours with selected payment type
-      const selectedHours = selectedSlots.map(s => s.hour);
-      const orderRes = await createBooking(turfId, date, selectedHours, paymentType, ballType, appliedCoupon?.code);
+      const orderRes = await createBooking(turfId, selectedSlots.map(s => ({ date: s.date, hour: s.hour })), paymentType, ballType, appliedCoupon?.code);
       
       if (!orderRes.success || !orderRes.data) {
         clearInterval(timer);
         toast.error(orderRes.message || 'Failed to create order');
         for (const slot of selectedSlots) {
-          await unlockSlot(turfId, date, slot.hour).catch(() => {});
+          await unlockSlot(turfId, slot.date, slot.hour).catch(() => {});
         }
         resetAndClose();
         return;
@@ -235,7 +237,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       const message = error.response?.data?.message || (error instanceof Error ? error.message : 'Booking failed');
       toast.error(message);
       for (const slot of selectedSlots) {
-        unlockSlot(turfId, date, slot.hour).catch(() => {});
+        unlockSlot(turfId, slot.date, slot.hour).catch(() => {});
       }
       resetAndClose();
     }
@@ -348,7 +350,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
               <p className="text-[9px] sm:text-[10px] text-surface-400 font-bold uppercase tracking-widest">Selected Time Slots ({selectedSlots.length})</p>
               <div className="grid grid-cols-2 gap-2 max-h-32 sm:max-h-40 overflow-y-auto pr-2 custom-scrollbar">
                 {selectedSlots.map(slot => (
-                  <div key={slot.hour} className="flex items-center gap-1.5 sm:gap-2 bg-primary-500/10 px-2 sm:px-3 py-2 sm:py-2.5 rounded-lg sm:rounded-xl border border-primary-500/20">
+                  <div key={`${slot.date}-${slot.hour}`} className="flex items-center gap-1.5 sm:gap-2 bg-primary-500/10 px-2 sm:px-3 py-2 sm:py-2.5 rounded-lg sm:rounded-xl border border-primary-500/20">
+                    <span className="text-xs text-surface-300">{formatDate(slot.date)}</span>
                     <MdAccessTime className="text-primary-400 text-sm sm:text-base" />
                     <span className="text-xs sm:text-sm text-primary-100 font-bold truncate">{slot.timeLabel}</span>
                   </div>

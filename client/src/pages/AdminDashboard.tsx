@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Modal from '../components/Modal';
@@ -80,6 +81,7 @@ const groupBookingsList = (bookingsList: any[]) => {
 };
 
 const AdminDashboard: React.FC = () => {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [bookings, setBookings] = useState<any[]>([]); // GroupedBooking
@@ -117,7 +119,6 @@ const AdminDashboard: React.FC = () => {
   const [blockingInProgress, setBlockingInProgress] = useState(false);
 
   const [showUpcoming, setShowUpcoming] = useState(false);
-  const [showCashBreakdown, setShowCashBreakdown] = useState(false);
 
   // Stats filters
   const [statsMonth, setStatsMonth] = useState(String(new Date().getMonth() + 1));
@@ -699,7 +700,12 @@ const AdminDashboard: React.FC = () => {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setShowCashBreakdown(true)}
+                          onClick={() => {
+                            const params = new URLSearchParams({ month: statsMonth, year: statsYear });
+                            if (statsShowAll) params.set('showAll', 'true');
+                            else if (statsDay) params.set('date', `${statsYear}-${statsMonth.padStart(2, '0')}-${statsDay.padStart(2, '0')}`);
+                            navigate(`/admin/cash-bookings?${params.toString()}`);
+                          }}
                           className="px-5 py-3 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 hover:border-amber-500/40 text-left transition-colors"
                           aria-label="Show cash and walk-in booking breakdown"
                         >
@@ -1814,26 +1820,6 @@ const AdminDashboard: React.FC = () => {
                 ) : 'Yes, Cancel Booking'}
               </button>
             </div>
-          </div>
-        </Modal>
-
-        <Modal isOpen={showCashBreakdown} onClose={() => setShowCashBreakdown(false)} title="Cash / Walk-in Breakdown">
-          <div className="space-y-3">
-            <p className="text-sm text-surface-400">Booking value for the selected dashboard period.</p>
-            {(['worker', 'admin'] as const).map((role) => (
-              <div key={role} className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4">
-                <div>
-                  <p className="font-bold text-white">{role === 'worker' ? 'Bookings done by workers' : 'Bookings done by admins'}</p>
-                  <p className="text-sm text-surface-400">{stats?.cashBreakdown?.[role]?.count ?? 0} bookings</p>
-                </div>
-                <p className="font-black text-amber-400">{formatCurrency(stats?.cashBreakdown?.[role]?.value ?? 0)}</p>
-              </div>
-            ))}
-            {(stats?.cashBreakdown?.legacy?.count ?? 0) > 0 && (
-              <p className="text-xs text-surface-500">
-                {stats?.cashBreakdown.legacy.count} older walk-in bookings ({formatCurrency(stats?.cashBreakdown.legacy.value ?? 0)}) have no recorded creator.
-              </p>
-            )}
           </div>
         </Modal>
 

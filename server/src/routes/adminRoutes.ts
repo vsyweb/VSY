@@ -6,6 +6,7 @@ import {
   blockSlot,
   unblockSlot,
   getDashboardStats,
+  getCashWalkinBreakdown,
   getPricingRules,
   updatePricingRule,
   getBlockedSlots,
@@ -26,6 +27,7 @@ router.use(authMiddleware);
 
 // --- Admin Only Routes ---
 router.get('/stats', adminMiddleware, getDashboardStats);
+router.get('/cash-bookings', adminMiddleware, getCashWalkinBreakdown);
 router.get('/pricing', adminMiddleware, getPricingRules);
 router.put('/pricing/:ruleId', adminMiddleware, updatePricingRule);
 router.get('/coupons', adminMiddleware, getAllCoupons);

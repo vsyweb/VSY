@@ -83,13 +83,9 @@ export interface DashboardStats {
   totalRevenue: number;
   onlineRevenue: number;
   walkinRevenue: number;
+  unattributedRevenue?: number;
   onlineCount: number;
   walkinCount: number;
-  cashBreakdown: {
-    worker: { count: number; value: number };
-    admin: { count: number; value: number };
-    legacy: { count: number; value: number };
-  };
   totalBlocked: number;
   todayBlocked: number;
   todayOccupancy: number;
@@ -97,6 +93,21 @@ export interface DashboardStats {
   totalBallRevenue: number;
   recentBookings: Booking[];
   upcomingBookings: Booking[];
+}
+
+export interface CashWalkinBooking {
+  orderId: string;
+  creatorId: string;
+  date: string;
+  turfId: TurfId;
+  createdAt: string;
+  totalValue: number;
+  collected: number;
+  slots: { date: string; hour: number }[];
+  creatorName: string;
+  role: 'worker' | 'admin';
+  customerName: string;
+  customerPhone: string;
 }
 
 export interface ApiResponse<T = unknown> {

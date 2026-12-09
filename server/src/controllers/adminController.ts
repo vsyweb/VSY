@@ -462,18 +462,16 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
       BlockedSlot.countDocuments({ date: today }),
       Booking.aggregate([
         { $match: { status: 'confirmed', ...dateFilter } },
+        { $lookup: { from: Admin.collection.name, localField: 'createdBy', foreignField: '_id', as: 'creator' } },
         {
           $group: {
             _id: {
-              $cond: {
-                if: {
-                  $or: [
-                    { $ne: [{ $ifNull: ['$createdBy', null] }, null] },
-                    { $in: ['$razorpayPaymentId', ['CASH_PAYMENT', 'MIGRATED_WALKIN', 'ADMIN_COLLECTED', 'ADVANCE_CASH']] }
-                  ]
-                },
-                then: 'walkin',
-                else: 'online'
+              $switch: {
+                branches: [
+                  { case: { $in: [{ $arrayElemAt: ['$creator.role', 0] }, ['admin', 'worker']] }, then: 'walkin' },
+                  { case: { $in: ['$razorpayPaymentId', ['CASH_PAYMENT', 'MIGRATED_WALKIN', 'ADMIN_COLLECTED', 'ADVANCE_CASH']] }, then: 'unattributed' },
+                ],
+                default: 'online',
               }
             },
             total: { $sum: '$totalAmount' },
@@ -488,29 +486,15 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
       Booking.aggregate([
         { $match: { status: 'confirmed', ...dateFilter } },
         { $group: { _id: null, totalBall: { $sum: '$ballAmount' } } }
-      ]),
-      Booking.aggregate([
-        { $match: {
-          status: 'confirmed', ...dateFilter,
-          $or: [
-            { createdBy: { $exists: true, $ne: null } },
-            { razorpayPaymentId: { $in: ['CASH_PAYMENT', 'MIGRATED_WALKIN', 'ADMIN_COLLECTED', 'ADVANCE_CASH'] } },
-          ],
-        } },
-        { $lookup: { from: Admin.collection.name, localField: 'createdBy', foreignField: '_id', as: 'creator' } },
-        { $group: {
-          _id: { role: { $ifNull: [{ $arrayElemAt: ['$creator.role', 0] }, 'legacy'] }, orderId: '$razorpayOrderId' },
-          value: { $sum: '$totalAmount' },
-        } },
-        { $group: { _id: '$_id.role', count: { $sum: 1 }, value: { $sum: '$value' } } },
       ])
     ]);
 
-    const [totalBookings, confirmedBookings, todayBookings, totalUsers, totalBlocked, todayBlocked, revenueResult, turfRevenueResult, ballRevenueResult, cashBreakdownResult] = statsResult;
+    const [totalBookings, confirmedBookings, todayBookings, totalUsers, totalBlocked, todayBlocked, revenueResult, turfRevenueResult, ballRevenueResult] = statsResult;
 
     // Parse revenue and counts result
     let onlineRevenue = 0;
     let walkinRevenue = 0;
+    let unattributedRevenue = 0;
     let onlineCount = 0;
     let walkinCount = 0;
 
@@ -518,19 +502,11 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
       if (res._id === 'walkin') {
         walkinRevenue += res.total;
         walkinCount += res.count;
+      } else if (res._id === 'unattributed') {
+        unattributedRevenue += res.total;
       } else {
         onlineRevenue += res.total;
         onlineCount += res.count;
-      }
-    });
-    const cashBreakdown = {
-      worker: { count: 0, value: 0 },
-      admin: { count: 0, value: 0 },
-      legacy: { count: 0, value: 0 },
-    };
-    cashBreakdownResult.forEach((item: any) => {
-      if (item._id === 'worker' || item._id === 'admin' || item._id === 'legacy') {
-        cashBreakdown[item._id as keyof typeof cashBreakdown] = { count: item.count, value: item.value };
       }
     });
 
@@ -561,12 +537,12 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
         confirmedBookings,
         todayBookings,
         totalUsers,
-        totalRevenue: onlineRevenue + walkinRevenue,
+        totalRevenue: onlineRevenue + walkinRevenue + unattributedRevenue,
         onlineRevenue,
         walkinRevenue,
+        unattributedRevenue,
         onlineCount,
         walkinCount,
-        cashBreakdown,
         revenueByTurf: turfRevenueResult,
         totalBallRevenue: ballRevenueResult[0]?.totalBall || 0,
         recentBookings,
@@ -578,6 +554,68 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to get stats' });
+  }
+};
+
+/** All confirmed desk bookings, grouped by order so each customer visit appears once. */
+export const getCashWalkinBreakdown = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { month, year, date, showAll } = req.query;
+    const now = new Date();
+    const period: Record<string, unknown> = {};
+    if (showAll !== 'true') {
+      if (typeof date === 'string' && date.trim()) {
+        if (!isValidDate(date)) {
+          res.status(400).json({ success: false, message: 'Invalid date' });
+          return;
+        }
+        period.date = date;
+      } else {
+        const selectedYear = typeof year === 'string' ? year : String(now.getFullYear());
+        const selectedMonth = typeof month === 'string' ? month.padStart(2, '0') : String(now.getMonth() + 1).padStart(2, '0');
+        if (!/^\d{4}$/.test(selectedYear) || !/^(0[1-9]|1[0-2])$/.test(selectedMonth)) {
+          res.status(400).json({ success: false, message: 'Invalid period' });
+          return;
+        }
+        period.date = { $regex: `^${selectedYear}-${selectedMonth}` };
+      }
+    }
+
+    const bookings = await Booking.aggregate([
+      { $match: {
+        status: 'confirmed', ...period,
+        createdBy: { $exists: true, $ne: null },
+      } },
+      { $sort: { date: 1, startHour: 1 } },
+      { $group: {
+        _id: '$razorpayOrderId',
+        date: { $first: { $ifNull: ['$bookingDate', '$date'] } },
+        turfId: { $first: '$turfId' },
+        customerId: { $first: '$userId' },
+        creatorId: { $first: '$createdBy' },
+        createdAt: { $min: '$createdAt' },
+        totalValue: { $sum: '$totalAmount' },
+        collected: { $sum: '$paidAmount' },
+        slots: { $push: { date: '$date', hour: '$startHour' } },
+      } },
+      { $lookup: { from: Admin.collection.name, localField: 'creatorId', foreignField: '_id', as: 'creator' } },
+      { $lookup: { from: User.collection.name, localField: 'customerId', foreignField: '_id', as: 'customer' } },
+      { $project: {
+        _id: 0,
+        orderId: '$_id', date: 1, turfId: 1, creatorId: 1, createdAt: 1, totalValue: 1, collected: 1, slots: 1,
+        creatorName: { $ifNull: [{ $arrayElemAt: ['$creator.name', 0] }, 'Unknown'] },
+        role: { $ifNull: [{ $arrayElemAt: ['$creator.role', 0] }, 'legacy'] },
+        customerName: { $ifNull: [{ $arrayElemAt: ['$customer.name', 0] }, 'Walk-in Customer'] },
+        customerPhone: { $ifNull: [{ $arrayElemAt: ['$customer.phone', 0] }, ''] },
+      } },
+      { $match: { role: { $in: ['admin', 'worker'] } } },
+      { $sort: { date: -1, createdAt: -1 } },
+    ]);
+
+    res.status(200).json({ success: true, data: bookings });
+  } catch (error) {
+    console.error('Cash breakdown error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load cash bookings' });
   }
 };
 

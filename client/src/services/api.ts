@@ -8,6 +8,7 @@ import type {
   CreateOrderResponse,
   Booking,
   DashboardStats,
+  CashWalkinBooking,
   PricingRule,
   BlockedSlotInfo,
   TurfId,
@@ -146,6 +147,11 @@ export const cancelBooking = async (bookingId: string) => {
 // ===== ADMIN =====
 export const getAdminStats = async (params?: { month?: string; year?: string; date?: string; showAll?: boolean }) => {
   const res = await api.get<ApiResponse<DashboardStats>>('/admin/stats', { params });
+  return res.data;
+};
+
+export const getCashWalkinBookings = async (params?: { month?: string; year?: string; date?: string; showAll?: boolean }) => {
+  const res = await api.get<ApiResponse<CashWalkinBooking[]>>('/admin/cash-bookings', { params });
   return res.data;
 };
 

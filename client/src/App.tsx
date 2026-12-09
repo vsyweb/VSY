@@ -10,6 +10,7 @@ import ActivitiesPage from './pages/ActivitiesPage';
 import BookSlotsPage from './pages/BookSlotsPage';
 import AdminLoginPage from './pages/AdminLoginPage';
 import AdminDashboard from './pages/AdminDashboard';
+import CashWalkinPage from './pages/CashWalkinPage';
 import WorkerDashboard from './pages/WorkerDashboard';
 import LoadingSpinner from './components/LoadingSpinner';
 
@@ -183,6 +184,10 @@ const App: React.FC = () => {
                 <AdminDashboard />
               </AdminRoute>
             }
+          />
+          <Route
+            path="/admin/cash-bookings"
+            element={<AdminRoute><CashWalkinPage /></AdminRoute>}
           />
 
           {/* Worker routes */}

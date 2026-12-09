@@ -63,7 +63,7 @@ const CashWalkinPage: React.FC = () => {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <button onClick={() => navigate('/admin')} className="text-sm text-primary-400 hover:text-primary-300 mb-3">← Back to Admin Dashboard</button>
-            <h1 className="text-3xl sm:text-4xl font-display font-black">Cash / Walk-in Bookings</h1>
+            <h1 className="text-3xl sm:text-4xl font-display font-black">Walk-in Bookings</h1>
             <p className="text-surface-400 mt-2">Bookings created by workers and admins · {periodLabel}</p>
           </div>
         </div>

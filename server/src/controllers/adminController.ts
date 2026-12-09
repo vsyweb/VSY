@@ -466,13 +466,11 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
         {
           $group: {
             _id: {
-              $switch: {
-                branches: [
-                  { case: { $in: [{ $arrayElemAt: ['$creator.role', 0] }, ['admin', 'worker']] }, then: 'walkin' },
-                  { case: { $in: ['$razorpayPaymentId', ['CASH_PAYMENT', 'MIGRATED_WALKIN', 'ADMIN_COLLECTED', 'ADVANCE_CASH']] }, then: 'unattributed' },
-                ],
-                default: 'online',
-              }
+              $cond: {
+                if: { $in: [{ $arrayElemAt: ['$creator.role', 0] }, ['admin', 'worker']] },
+                then: 'walkin',
+                else: 'online',
+              },
             },
             total: { $sum: '$totalAmount' },
             count: { $sum: 1 }
@@ -494,7 +492,6 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
     // Parse revenue and counts result
     let onlineRevenue = 0;
     let walkinRevenue = 0;
-    let unattributedRevenue = 0;
     let onlineCount = 0;
     let walkinCount = 0;
 
@@ -502,8 +499,6 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
       if (res._id === 'walkin') {
         walkinRevenue += res.total;
         walkinCount += res.count;
-      } else if (res._id === 'unattributed') {
-        unattributedRevenue += res.total;
       } else {
         onlineRevenue += res.total;
         onlineCount += res.count;
@@ -537,10 +532,9 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
         confirmedBookings,
         todayBookings,
         totalUsers,
-        totalRevenue: onlineRevenue + walkinRevenue + unattributedRevenue,
+        totalRevenue: onlineRevenue + walkinRevenue,
         onlineRevenue,
         walkinRevenue,
-        unattributedRevenue,
         onlineCount,
         walkinCount,
         revenueByTurf: turfRevenueResult,

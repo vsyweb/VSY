@@ -83,7 +83,6 @@ export interface DashboardStats {
   totalRevenue: number;
   onlineRevenue: number;
   walkinRevenue: number;
-  unattributedRevenue?: number;
   onlineCount: number;
   walkinCount: number;
   totalBlocked: number;

@@ -707,9 +707,9 @@ const AdminDashboard: React.FC = () => {
                             navigate(`/admin/cash-bookings?${params.toString()}`);
                           }}
                           className="px-5 py-3 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 hover:border-amber-500/40 text-left transition-colors"
-                          aria-label="Show cash and walk-in booking breakdown"
+                          aria-label="Show walk-in booking breakdown"
                         >
-                          <p className="text-[10px] font-black uppercase tracking-widest text-surface-500 mb-1">Cash/Walk-in</p>
+                          <p className="text-[10px] font-black uppercase tracking-widest text-surface-500 mb-1">Walk-in</p>
                           <p className="text-xl font-black text-amber-500">{formatCurrency(stats.walkinRevenue ?? 0)}</p>
                         </button>
                       </div>

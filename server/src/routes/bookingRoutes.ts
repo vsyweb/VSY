@@ -7,7 +7,7 @@ import {
   getUserBookings,
   cancelBooking,
 } from '../controllers/bookingController';
-import { validateCoupon } from '../controllers/couponController';
+import { validateCoupon, getCouponAvailability } from '../controllers/couponController';
 import { authMiddleware } from '../middleware/auth';
 
 const router = Router();
@@ -24,5 +24,6 @@ router.get('/payment-status/:orderId', getPaymentStatus);
 router.get('/my-bookings', getUserBookings);
 router.put('/cancel/:bookingId', cancelBooking);
 router.post('/validate-coupon', validateCoupon);
+router.get('/coupon-availability', getCouponAvailability);
 
 export default router;

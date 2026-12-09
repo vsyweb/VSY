@@ -117,6 +117,7 @@ const AdminDashboard: React.FC = () => {
   const [blockingInProgress, setBlockingInProgress] = useState(false);
 
   const [showUpcoming, setShowUpcoming] = useState(false);
+  const [showCashBreakdown, setShowCashBreakdown] = useState(false);
 
   // Stats filters
   const [statsMonth, setStatsMonth] = useState(String(new Date().getMonth() + 1));
@@ -696,10 +697,15 @@ const AdminDashboard: React.FC = () => {
                           <p className="text-[10px] font-black uppercase tracking-widest text-surface-500 mb-1">Online</p>
                           <p className="text-xl font-black text-primary-400">{formatCurrency(stats.onlineRevenue ?? 0)}</p>
                         </div>
-                        <div className="px-5 py-3 rounded-2xl bg-white/5 border border-white/5">
+                        <button
+                          type="button"
+                          onClick={() => setShowCashBreakdown(true)}
+                          className="px-5 py-3 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 hover:border-amber-500/40 text-left transition-colors"
+                          aria-label="Show cash and walk-in booking breakdown"
+                        >
                           <p className="text-[10px] font-black uppercase tracking-widest text-surface-500 mb-1">Cash/Walk-in</p>
                           <p className="text-xl font-black text-amber-500">{formatCurrency(stats.walkinRevenue ?? 0)}</p>
-                        </div>
+                        </button>
                       </div>
                     </div>
 
@@ -1808,6 +1814,26 @@ const AdminDashboard: React.FC = () => {
                 ) : 'Yes, Cancel Booking'}
               </button>
             </div>
+          </div>
+        </Modal>
+
+        <Modal isOpen={showCashBreakdown} onClose={() => setShowCashBreakdown(false)} title="Cash / Walk-in Breakdown">
+          <div className="space-y-3">
+            <p className="text-sm text-surface-400">Booking value for the selected dashboard period.</p>
+            {(['worker', 'admin'] as const).map((role) => (
+              <div key={role} className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4">
+                <div>
+                  <p className="font-bold text-white">{role === 'worker' ? 'Bookings done by workers' : 'Bookings done by admins'}</p>
+                  <p className="text-sm text-surface-400">{stats?.cashBreakdown?.[role]?.count ?? 0} bookings</p>
+                </div>
+                <p className="font-black text-amber-400">{formatCurrency(stats?.cashBreakdown?.[role]?.value ?? 0)}</p>
+              </div>
+            ))}
+            {(stats?.cashBreakdown?.legacy?.count ?? 0) > 0 && (
+              <p className="text-xs text-surface-500">
+                {stats?.cashBreakdown.legacy.count} older walk-in bookings ({formatCurrency(stats?.cashBreakdown.legacy.value ?? 0)}) have no recorded creator.
+              </p>
+            )}
           </div>
         </Modal>
 

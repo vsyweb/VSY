@@ -278,3 +278,8 @@ export const validateCoupon = async (code: string, totalAmount: number, paymentT
   });
   return res.data;
 };
+
+export const getCouponAvailability = async () => {
+  const res = await api.get<ApiResponse<{ available: boolean }>>('/bookings/coupon-availability');
+  return res.data;
+};

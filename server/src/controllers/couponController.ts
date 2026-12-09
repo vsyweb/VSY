@@ -1,6 +1,22 @@
 import { Request, Response } from 'express';
 import { Coupon } from '../models/Coupon';
 
+export const getCouponAvailability = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const now = new Date();
+    const available = await Coupon.exists({
+      isActive: true,
+      $and: [
+        { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
+        { $or: [{ maxUses: 0 }, { $expr: { $lt: ['$usedCount', '$maxUses'] } }] },
+      ],
+    });
+    res.status(200).json({ success: true, data: { available: !!available } });
+  } catch {
+    res.status(500).json({ success: false, message: 'Failed to check coupon availability' });
+  }
+};
+
 /**
  * Admin: Create a new coupon.
  */

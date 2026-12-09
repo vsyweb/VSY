@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { SlotInfo, TurfId } from '../types';
 import { formatCurrency, formatDate } from '../utils/helpers';
-import { lockSlot, createBooking, verifyPayment, unlockSlot, validateCoupon, getPaymentStatus } from '../services/api';
+import { lockSlot, createBooking, verifyPayment, unlockSlot, validateCoupon, getPaymentStatus, getCouponAvailability } from '../services/api';
 import Modal from './Modal';
 import LoadingSpinner from './LoadingSpinner';
 import toast from 'react-hot-toast';
@@ -39,7 +39,18 @@ const BookingModal: React.FC<BookingModalProps> = ({
   // Coupon state
   const [couponInput, setCouponInput] = useState('');
   const [couponLoading, setCouponLoading] = useState(false);
+  const [couponAvailable, setCouponAvailable] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number; applicableTo?: 'full' | 'both' } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    setCouponAvailable(false);
+    getCouponAvailability()
+      .then((res) => { if (active) setCouponAvailable(!!res.data?.available); })
+      .catch(() => { if (active) setCouponAvailable(false); });
+    return () => { active = false; };
+  }, [isOpen]);
 
   const resetAndClose = () => {
     if (pollingRef.current) {
@@ -395,7 +406,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
             </div>
 
             {/* Coupon Code Section */}
-            <div className="space-y-2 sm:space-y-3">
+            {couponAvailable && <div className="space-y-2 sm:space-y-3">
               <p className="text-[9px] sm:text-[10px] text-surface-400 font-bold uppercase tracking-widest flex items-center gap-1.5">
                 <MdLocalOffer className="text-amber-400" size={12} /> Coupon Code
               </p>
@@ -432,7 +443,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   </button>
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Payment Option Selection */}
             <div className="space-y-2 sm:space-y-3">

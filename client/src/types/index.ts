@@ -85,6 +85,11 @@ export interface DashboardStats {
   walkinRevenue: number;
   onlineCount: number;
   walkinCount: number;
+  cashBreakdown: {
+    worker: { count: number; value: number };
+    admin: { count: number; value: number };
+    legacy: { count: number; value: number };
+  };
   totalBlocked: number;
   todayBlocked: number;
   todayOccupancy: number;

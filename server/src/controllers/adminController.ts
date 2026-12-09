@@ -3,6 +3,7 @@ import { Booking } from '../models/Booking';
 import { BlockedSlot } from '../models/BlockedSlot';
 import { PricingRule } from '../models/PricingRule';
 import { User } from '../models/User';
+import { Admin } from '../models/Admin';
 import { isValidDate, isValidHour } from '../utils/helpers';
 import { TurfId } from '../types';
 import mongoose from 'mongoose';
@@ -466,7 +467,10 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
             _id: {
               $cond: {
                 if: {
-                  $in: ['$razorpayPaymentId', ['CASH_PAYMENT', 'MIGRATED_WALKIN', 'ADMIN_COLLECTED']]
+                  $or: [
+                    { $ne: [{ $ifNull: ['$createdBy', null] }, null] },
+                    { $in: ['$razorpayPaymentId', ['CASH_PAYMENT', 'MIGRATED_WALKIN', 'ADMIN_COLLECTED', 'ADVANCE_CASH']] }
+                  ]
                 },
                 then: 'walkin',
                 else: 'online'
@@ -484,10 +488,25 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
       Booking.aggregate([
         { $match: { status: 'confirmed', ...dateFilter } },
         { $group: { _id: null, totalBall: { $sum: '$ballAmount' } } }
+      ]),
+      Booking.aggregate([
+        { $match: {
+          status: 'confirmed', ...dateFilter,
+          $or: [
+            { createdBy: { $exists: true, $ne: null } },
+            { razorpayPaymentId: { $in: ['CASH_PAYMENT', 'MIGRATED_WALKIN', 'ADMIN_COLLECTED', 'ADVANCE_CASH'] } },
+          ],
+        } },
+        { $lookup: { from: Admin.collection.name, localField: 'createdBy', foreignField: '_id', as: 'creator' } },
+        { $group: {
+          _id: { role: { $ifNull: [{ $arrayElemAt: ['$creator.role', 0] }, 'legacy'] }, orderId: '$razorpayOrderId' },
+          value: { $sum: '$totalAmount' },
+        } },
+        { $group: { _id: '$_id.role', count: { $sum: 1 }, value: { $sum: '$value' } } },
       ])
     ]);
 
-    const [totalBookings, confirmedBookings, todayBookings, totalUsers, totalBlocked, todayBlocked, revenueResult, turfRevenueResult, ballRevenueResult] = statsResult;
+    const [totalBookings, confirmedBookings, todayBookings, totalUsers, totalBlocked, todayBlocked, revenueResult, turfRevenueResult, ballRevenueResult, cashBreakdownResult] = statsResult;
 
     // Parse revenue and counts result
     let onlineRevenue = 0;
@@ -502,6 +521,16 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
       } else {
         onlineRevenue += res.total;
         onlineCount += res.count;
+      }
+    });
+    const cashBreakdown = {
+      worker: { count: 0, value: 0 },
+      admin: { count: 0, value: 0 },
+      legacy: { count: 0, value: 0 },
+    };
+    cashBreakdownResult.forEach((item: any) => {
+      if (item._id === 'worker' || item._id === 'admin' || item._id === 'legacy') {
+        cashBreakdown[item._id as keyof typeof cashBreakdown] = { count: item.count, value: item.value };
       }
     });
 
@@ -537,6 +566,7 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
         walkinRevenue,
         onlineCount,
         walkinCount,
+        cashBreakdown,
         revenueByTurf: turfRevenueResult,
         totalBallRevenue: ballRevenueResult[0]?.totalBall || 0,
         recentBookings,
